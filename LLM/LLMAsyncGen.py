@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 
-from .prompts import CLASS_EXAMPLES_PROMPT, CLASS_SYSTEM_PROMPT, DIAGNOSTIC_SYSTEM_PROMPT, FIELD_EXAMPLES_PROMPT, FIELD_SYSTEM_PROMPT, METHOD_EXAMPLES_PROMPT, METHOD_SYSTEM_PROMPT, SUMMARY_SYSTEM_PROMPT
+from .prompts import CLASS_EXAMPLES_PROMPT, CLASS_SYSTEM_PROMPT, DAVIK_METHOD_EXAMPLES_PROMPT, DAVIK_METHOD_SYSTEM_PROMPT, DIAGNOSTIC_SYSTEM_PROMPT, FIELD_EXAMPLES_PROMPT, FIELD_SYSTEM_PROMPT, JAVA_METHOD_EXAMPLES_PROMPT, JAVA_METHOD_SYSTEM_PROMPT, SUMMARY_SYSTEM_PROMPT
 
 
 class LLMAsyncGen(ABC):
@@ -44,7 +44,7 @@ class LLMAsyncGen(ABC):
         }
         return await self.generate([CLASS_SYSTEM_PROMPT] + CLASS_EXAMPLES_PROMPT + [inputs], **kwargs)
 
-    async def generate_method_description(self, feature: str, **kwargs) -> str:
+    async def generate_davik_method_description(self, feature: str, **kwargs) -> str:
         """
         Asynchronously generate a method description for a specific feature.
 
@@ -56,9 +56,16 @@ class LLMAsyncGen(ABC):
             "role": "user",
             "content": f"Method: {feature}"
         }
-        return await self.generate([METHOD_SYSTEM_PROMPT] + METHOD_EXAMPLES_PROMPT + [inputs], **kwargs)
+        return await self.generate([DAVIK_METHOD_SYSTEM_PROMPT] + DAVIK_METHOD_EXAMPLES_PROMPT + [inputs], **kwargs)
 
-    async def generate_summary(self, feature: str, package: str, **kwargs) -> str:
+    async def generate_java_method_description(self, feature: str, **kwargs) -> str:
+        inputs = {
+            "role": "user",
+            "content": f"Method: {feature}"
+        }
+        return await self.generate([JAVA_METHOD_SYSTEM_PROMPT] + JAVA_METHOD_EXAMPLES_PROMPT + [inputs], **kwargs)
+
+    async def generate_summary(self, feature: str, **kwargs) -> str:
         """
         Asynchronously generate a summary for a specific feature and package.
 
@@ -71,11 +78,7 @@ class LLMAsyncGen(ABC):
             "role": "user",
             "content": feature
         }
-        system_prompt = {
-            "role": SUMMARY_SYSTEM_PROMPT["role"],
-            "content": SUMMARY_SYSTEM_PROMPT["content"].format(Package=package)
-        }
-        return await self.generate([system_prompt] + [inputs], **kwargs)
+        return await self.generate([SUMMARY_SYSTEM_PROMPT] + [inputs], **kwargs)
 
     async def generate_diagnostic(self, view_content: str, package: str, family: str, **kwargs) -> str:
         """

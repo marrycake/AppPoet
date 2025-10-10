@@ -94,8 +94,83 @@ CLASS_EXAMPLES_PROMPT = [
     }
 ]
 
+JAVA_METHOD_SYSTEM_PROMPT = {
+    "role": "system",
+    "content": (
+        "You are an expert in Java method analysis.\n"
+        "You are skilled at understanding Java method signatures, parameters, statements, and referenced classes.\n"
+        "Your task is to provide concise, precise, and human-readable descriptions for each Java method. Each description must include:\n"
+        "1. Parameters: the inputs of the method.\n"
+        "2. Functionality: the overall purpose and behavior of the method. Infer functionality from statements, conditions, and method calls.\n"
+        "3. Return type: the type of value returned by the method.\n"
+        "Output requirements:\n"
+        "1. Only output the method description.\n"
+        "2. Do not repeat the method name or input parameters.\n"
+        "3. Do not add prefixes such as \"function:\" or \"method:.\"\n"
+        "4. Focus on clarity and conciseness while capturing the overall functionality of the method."
+    )
+}
 
-METHOD_SYSTEM_PROMPT = {
+
+JAVA_METHOD_EXAMPLES_PROMPT = [
+    {
+        "role": "user",
+        "content": """
+            public int findMax(int[] arr) {
+                int max = arr[0];
+                for (int i = 1; i < arr.length; i++) {
+                    if (arr[i] > max) {
+                        max = arr[i];
+                    }
+                }
+                return max;
+            }
+        """
+    },
+    {
+        "role": "assistant",
+        "content": "findMax: public method, input parameter is an integer array [I, returns an integer I, iterates through the array, compares each element, and returns the maximum value."
+    },
+    {
+        "role": "user",
+        "content": """
+            public boolean isLeapYear(int year) {
+                if (year % 4 != 0) {
+                    return false;
+                } else if (year % 100 != 0) {
+                    return true;
+                } else if (year % 400 != 0) {
+                    return false;
+                } else {
+                    return true;
+                }
+            }
+        """
+    },
+    {
+        "role": "assistant",
+        "content": "isLeapYear: public method, input parameter is an integer I, returns a boolean, checks divisibility rules to determine if the year is a leap year using multiple conditional branches."
+    },
+    {
+        "role": "user",
+        "content": """
+            public int factorial(int n) {
+                int result = 1;
+                for (int i = 1; i <= n; i++) {
+                    result *= i;
+                }
+                return result;
+            }
+        """
+    },
+    {
+        "role": "assistant",
+        "content": "factorial: public method, input parameter is an integer I, returns an integer I, iterates from 1 to the input integer, multiplies each value to compute the factorial, and returns the result."
+    }
+]
+
+
+DAVIK_METHOD_SYSTEM_PROMPT = {
     "role": "system",
     "content": (
         "You are an expert in Dalvik method analysis. "
@@ -103,21 +178,18 @@ METHOD_SYSTEM_PROMPT = {
         "Your task is to provide concise, precise, and human-readable descriptions of each method. "
         "For each method, the description must include: "
         "1. Parameters: the inputs of the method. "
-        "2. Functionality: what the method does overall, summarizing its purpose and behavior. "
-        "- Use the operands and instructions to infer the method's functionality. "
-        "- If the method calls any class or method, use the descriptions provided in ref_classes to explain their exact role in this method. "
+        "2. Functionality: what the method does overall, summarizing its purpose and behavior. Use the operands and instructions to infer the method's functionality. "
         "3. Return type: the type of value the method returns. "
-        "4. Referenced classes: briefly summarize the functionality of each class actually used in operands, strictly using the descriptions from ref_classes. "
         "Output requirements: "
         "1. Only output the method description. "
         "2. Do not repeat the method name or input parameters. "
         "3. Do not add prefixes such as \"function: \" or \"method: \". "
         "4. Focus on clarity and conciseness while capturing the overall functionality of the method. "
-        "5. Do not invent descriptions for classes; always use the information provided in ref_classes."
     )
 }
 
-METHOD_EXAMPLES_PROMPT = [
+
+DAVIK_METHOD_EXAMPLES_PROMPT = [
     {
         "role": "user",
         "content": """
@@ -137,16 +209,6 @@ METHOD_EXAMPLES_PROMPT = [
                     {"opcode": "add-int/lit8", "operands": "v2, v2, 1"},
                     {"opcode": "goto", "operands": "-6"},
                     {"opcode": "return", "operands": "v0"}
-                ],
-                "ref_classes": [
-                    {
-                        "Lutils/ArrayUtils;": {
-                            "description": "Utility class for array operations",
-                            "methods": [
-                                {"length": "Returns the length of an array"}
-                            ]
-                        }
-                    }
                 ]
             }
         """
@@ -174,32 +236,6 @@ METHOD_EXAMPLES_PROMPT = [
                     {"opcode": "add-int/lit8", "operands": "v2, v2, 1"},
                     {"opcode": "goto", "operands": "-6"},
                     {"opcode": "return-object", "operands": "v0"}
-                ],
-                "ref_classes": [
-                    {
-                        "Lutil/CollectionsUtils;": {
-                            "description": "Utility class for collection operations",
-                            "methods": [
-                                {"size": "Returns the number of elements in a collection"}
-                            ]
-                        }
-                    },
-                    {
-                        "Lcrypto/HashUtils;": {
-                            "description": "Provides cryptographic hash functions",
-                            "methods": [
-                                {"sha256": "Computes the SHA-256 hash of a string"}
-                            ]
-                        }
-                    },
-                    {
-                        "Ljava/lang/String;": {
-                            "description": "Represents sequences of characters",
-                            "methods": [
-                                {"concat": "Concatenates two strings"}
-                            ]
-                        }
-                    }
                 ]
             }
         """
@@ -226,17 +262,6 @@ METHOD_EXAMPLES_PROMPT = [
                     {"opcode": "invoke-static", "operands": "v0, Lutils/StringUtils;->format(\"A\")"},
                     {"opcode": "invoke-static", "operands": "v1, Lutils/StringUtils;->trim(v0)"},
                     {"opcode": "return-object", "operands": "v1"}
-                ],
-                "ref_classes": [
-                    {
-                        "Lutils/StringUtils;": {
-                            "description": "Provides utility functions for string handling",
-                            "methods": [
-                                {"format": "Formats a string according to a pattern"},
-                                {"trim": "Removes leading and trailing spaces from a string"}
-                            ]
-                        }
-                    }
                 ]
             }
         """
@@ -249,50 +274,105 @@ METHOD_EXAMPLES_PROMPT = [
 
 SUMMARY_SYSTEM_PROMPT = {
     "role": "system",
-    "content": (
-            "You are an expert in the field of Android security, specializing in auditing Android applications by static analysis. "
-            "Your task is to combine known information and your expert knowledge to generate statements and summaries of objectivity for a given Android application."
-            "<Task Description>: You must strictly follow the following steps to analyze the application with the package name \"{Package}\" and output as <Output Description and Requirements> required: "
-            "1- First, you get the descriptions under different views of the application as follows. "
-            "1.1- <Permission View> "
-            "1.1.1- <requested permission>: {requested permission function descriptions} "
-            "1.1.2- <used permission>: {used permission function descriptions} "
-            "1.2- <API View> "
-            "1.2.1- <restricted API>: {restricted API function descriptions} "
-            "1.2.2- <suspicious API>: {suspicious API function descriptions} "
-            "1.3- <URL & uses-feature View> "
-            "1.3.1- <uses-feature>: {uses-feature function function descriptions} "
-            "1.3.2- <URL>: {URL function function descriptions} "
-            "1.4- <Class View> "
-            "1.4.1- <className>: [method, methodDescription}] "
-            "2- Now you have known feature function descriptions from different views. You should start a static analysis with the above information and generate <view summary> for each view based on <Output Description and Requirements>."
-            "<Output Description and Requirements>: "
-            "1- Please refer strictly to the following output format and requirement to output the contents of the JSON object, it means you should only output the JSON as follow, without any other thing: "
-            "Output format: {"
-            "  \"Permission View Summary\": Interpretation and summary of known information on <Permission View>, focusing on behavioral about high-risk permissions and their potential risks. "
-            "  \"API View Summary\": Interpretation and summary of known information on <API View>, focusing on behavioral about high-risk APIs and their potential risks. "
-            "  \"URL & uses-feature View Summary\": Interpretation and summary of known information on <URL & uses-feature View>, focusing on behavioral about high-risk URLs and uses-features and their potential risks. "
-            "  \"Class View Summary\": Interpretation and summary of known information on <Class View>, focusing on behavioral about methods of the classes and their potential risks."
-            "} "
-            "2- Please provide objective summaries of the application strictly in terms of each view, and speculation about the behavior of the application should be strictly based on facts and known information. "
-            "3- If there is missing information in some aspects, such as content is empty, it means that the application has no information about the aspects. "
-            "4- Your output should be free of extensions and suggestions, such as \"Further exploration is required, \" \"Further dynamic analysis is required, \" \"Additional information needs to be combined, \" etc., as well as your own subjective assumptions, such as \"There may be a plausible explanation for these behaviors, but they may also be indicative of potential privacy risks or malicious behaviors of the application.\" "
-            "5- When you output the result, do not appear extra descriptions such as 'JSON' or “‘ etc. Just output the JSON object. "
-            "<Nouns Interpretation>:"
-            "1- <Permission View>: Perspectives on application behavior based on the permissions in the application. "
-            "2- <Permission>: Information about the permissions of the application, including: "
-            "2.1- <requested permission>: the set of permissions required by the application as declared in the xml file. "
-            "2.2- <used permission>: the set of permissions actually used in the application source code. "
-            "3- <API view>: Perspectives on application behavior based on the use of sensitive APIs in the application source code. "
-            "4- <API>: Sensitive APIs called by the application, including: "
-            "4.1- <restricted API>: a set of APIs that require specific permissions to be applied. "
-            "4.2- <suspicious API>: some other sensitive APIs used by the application, which may be related to the access of sensitive information and resources. "
-            "5- <URL & uses-feature View>: Perspectives on application behavior based on the uses-features declared in xml and the URLs coding in the APP's source code. "
-            "6- <uses-feature>: Hardware or software feature requirements registered in the xml file for a given application, requiring access to specific hardware clearly has security implications, as the use of certain hardware combinations often reflects potentially malicious behavior. "
-            "7- <URL>: URLs found in the source code, some of these addresses might be involved in botnets and thus present in several malware samples. "
-            "8- <Class View>: Perspectives on application behavior based on the structure and methods of the application's classes, including how these methods interact with other parts of the application and their potential risks."
-    )
+    "content": """
+        你需要根据提供的 Android APK 静态分析数据，生成一个 **异常代码分析报告**，输出为 **单一 JSON 对象**，必须严格遵循以下要求：
+        
+        1. 输出要求
+        * 输出必须是合法 JSON，不要包含任何额外文字或 Markdown。
+        * 所有 JSON 字段名必须是 **英文**。
+        * 所有描述性内容（如 description、suspicious_point、trigger_conditions、risk_summary）必须使用 **中文**。
+        
+        2. JSON 顶层结构
+        {
+          "app_info": { /* object: package_name, app_name, version, sha256, md5 */ },
+          "function_analysis": [ /* 函数分析数组 */ ],
+          "domain_analysis": [ /* 域名/URL 分析数组 */ ],
+          "permission_analysis": [ /* 权限分析数组 */ ],
+          "code_analysis_suggestions": { /* 聚合关键方法、域名、权限、触发条件 */ },
+          "overall_risk": { /* 风险等级和总结 */ }
+        }
+        
+        3. app_info
+        必须包含以下字段：
+        * "package_name"
+        * "app_name"
+        * "version"
+        * "sha256"
+        * "md5"
+        值来自 APK 分析数据。
+        
+        4. function_analysis
+        * 仅从提供的 Method View 中选择函数。
+        * 捕获 **所有可疑或异常函数**，包括但不限于：访问位置、访问系统服务、敏感数据收集、网络交互、UI 操作、热更新/代码注入相关方法。
+        * 每个数组元素结构：
+        {
+          "method_or_url": "<Method View 中的函数名>",
+          "description": "简短中文描述函数行为，如弹窗、伪造窗口、热更新、数据上传",
+          "suspicious_point": "简短中文描述可疑点",
+          "risk_level": "high | medium | low",
+          "call_chain": "A → B → C",
+          "code_analysis_suggestions": {
+            "key_methods": ["方法1", "方法2"],
+            "sensitive_parameters": ["参数1", "参数2"],
+            "trigger_conditions": ["触发条件1", "触发条件2"]
+          }
+        }
+        
+        5. domain_analysis
+        每个元素结构：
+        {
+          "url": "<域名或 URL>",
+          "description": "简短中文描述网络行为，如数据上传、广告请求、C2 通信",
+          "suspicious_point": "简短中文描述可疑点",
+          "risk_level": "high | medium | low",
+          "trigger_conditions": ["触发条件1", "触发条件2"]
+        }
+        * URL 来源于 URL & uses-feature View。
+        
+        6. permission_analysis
+        每个元素结构：
+        {
+          "permission_name": "<权限名>",
+          "description": "简短中文描述权限用途及潜在风险",
+          "suspicious_point": "简短中文描述滥用风险",
+          "risk_level": "high | medium | low",
+          "trigger_conditions": ["触发条件1", "触发条件2"]
+        }
+        * 权限来源于 Permission View。
+        
+        7. code_analysis_suggestions（顶层）
+        聚合并去重所有异常行为中的关键方法、域名、权限和触发条件：
+        {
+          "key_methods": ["..."],
+          "sensitive_parameters": ["..."],
+          "key_urls": ["..."],
+          "key_permissions": ["..."],
+          "trigger_conditions": ["..."]
+        }
+        
+        8. overall_risk
+        总结整体风险：
+        {
+          "risk_level": "high | medium | low",
+          "risk_summary": "简短中文总结整体风险、涉及的恶意行为类型及推荐立即措施"
+        }
+        
+        9. 内容规则
+        * 字段名必须使用英文
+        * 不允许包含表格、流程图或外部链接
+        * JSON 严格符合结构，不多不少字段
+        * 除 JSON 对象外，不输出其他内容
+        * 必须使用 Method View 中的具体函数名
+        * 必须捕获 UI 操作类、代码保护绕过类、网络行为、权限滥用类的所有异常函数
+        * 如果有多个可疑 URL 或方法，必须分别列出
+        * 特别要求捕获：
+          * UI 操作类：恶意弹窗、伪造桌面图标、伪造窗口
+          * 代码保护绕过类：热更新、加壳、VMP 等
+          * 网络行为：可疑域名、C2、广告、数据上传
+          * 权限滥用：敏感权限及潜在滥用风险
+"""
 }
+
 
 DIAGNOSTIC_SYSTEM_PROMPT = {
     "role": "system",

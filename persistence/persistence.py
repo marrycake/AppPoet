@@ -76,3 +76,13 @@ class Persistence(ABC):
         :param target: JSON 文件路径 或 MongoDB 集合名
         """
         pass
+
+    @abstractmethod
+    def store_large_object(
+        self, obj: Any, filename: Optional[str] = None
+    ) -> str:
+        pass
+
+    @abstractmethod
+    def load_large_object(self, file_id: str) -> Any:
+        pass

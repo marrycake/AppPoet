@@ -97,3 +97,11 @@ class FilePersistence(Persistence):
         self.file_path = target
         self._data: List[Dict[str, Any]] = []
         self.load()
+
+    def store_large_object(
+        self, obj: Any, filename: Optional[str] = None
+    ) -> str:
+        pass
+
+    def load_large_object(self, file_id: str) -> Any:
+        pass

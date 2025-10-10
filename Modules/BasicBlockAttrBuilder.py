@@ -37,6 +37,7 @@ def GetInvokedAndroidApis(DalvikCodeList):
                                   "Ljava/io/IOException;->printStackTrace", "Ljava/lang/Runtime;->exec"]
     NotLikeApiNameList = ["system/bin/su", "android/os/Exec"]
     for DalvikCode in DalvikCodeList:
+        current_api = None
         if "invoke-" in DalvikCode:
             Parts = DalvikCode.split(",")
             for Part in Parts:
@@ -52,15 +53,16 @@ def GetInvokedAndroidApis(DalvikCodeList):
                         ApiDetails['ApiClass'] = ApiClass
                         ApiDetails['ApiName'] = ApiName
                         ApiList.append(ApiDetails)
+                        current_api = ApiClass+";->"+ApiName
                         if (ApiName in AndroidSuspiciousApiNameList):
                             # ApiClass = Api['ApiClass'].replace("/", ".").replace("Landroid", "android").strip()
-                            SuspiciousApiSet.add(ApiClass+"."+ApiName)
+                            SuspiciousApiSet.add(current_api)
                 for Element in OtherSuspiciousApiNameList:
                     if (Element in Part):
                         SuspiciousApiSet.add(Element)
-        for Element in NotLikeApiNameList:
-            if Element in DalvikCode:
-                SuspiciousApiSet.add(Element)
+        # for Element in NotLikeApiNameList:
+        #     if Element in DalvikCode and current_api:
+        #         SuspiciousApiSet.add(current_api + "@" + Element)
     return ApiList, SuspiciousApiSet
 
 

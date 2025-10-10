@@ -25,3 +25,6 @@ features/
 *.pkl
 *.pth
 *.bak
+
+jadx-1.5.3/
+apk_java_source/

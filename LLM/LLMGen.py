@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 
-from .prompts import CLASS_EXAMPLES_PROMPT, CLASS_SYSTEM_PROMPT, DIAGNOSTIC_SYSTEM_PROMPT, FIELD_EXAMPLES_PROMPT, FIELD_SYSTEM_PROMPT, METHOD_EXAMPLES_PROMPT, METHOD_SYSTEM_PROMPT, SUMMARY_SYSTEM_PROMPT
+from .prompts import CLASS_EXAMPLES_PROMPT, CLASS_SYSTEM_PROMPT, DAVIK_METHOD_EXAMPLES_PROMPT, DAVIK_METHOD_SYSTEM_PROMPT, DIAGNOSTIC_SYSTEM_PROMPT, FIELD_EXAMPLES_PROMPT, FIELD_SYSTEM_PROMPT, JAVA_METHOD_EXAMPLES_PROMPT, JAVA_METHOD_SYSTEM_PROMPT, SUMMARY_SYSTEM_PROMPT
 
 
 class LLMGen(ABC):
@@ -30,7 +30,7 @@ class LLMGen(ABC):
         }
         return self.generate([FIELD_SYSTEM_PROMPT] + FIELD_EXAMPLES_PROMPT + [inputs], **kwargs)
 
-    def generate_method_description(self, feature: str, **kwargs) -> str:
+    def generate_davik_method_description(self, feature: str, **kwargs) -> str:
         """
         Generate a method description for a specific feature.
 
@@ -42,7 +42,14 @@ class LLMGen(ABC):
             "role": "user",
             "content": f"Method: {feature}"
         }
-        return self.generate([METHOD_SYSTEM_PROMPT] + METHOD_EXAMPLES_PROMPT + [inputs], **kwargs)
+        return self.generate([DAVIK_METHOD_SYSTEM_PROMPT] + DAVIK_METHOD_EXAMPLES_PROMPT + [inputs], **kwargs)
+
+    async def generate_java_method_description(self, feature: str, **kwargs) -> str:
+        inputs = {
+            "role": "user",
+            "content": f"Method: {feature}"
+        }
+        return self.generate([JAVA_METHOD_SYSTEM_PROMPT] + JAVA_METHOD_EXAMPLES_PROMPT + [inputs], **kwargs)
 
     def generate_class_description(self, class_content: str, **kwargs) -> str:
         """
@@ -58,7 +65,7 @@ class LLMGen(ABC):
         }
         return self.generate([CLASS_SYSTEM_PROMPT] + CLASS_EXAMPLES_PROMPT + [inputs], **kwargs)
 
-    def generate_summary(self, feature: str, package: str, **kwargs) -> str:
+    def generate_summary(self, feature: str, **kwargs) -> str:
         """
         Generate a summary for a specific feature.
 
@@ -71,13 +78,7 @@ class LLMGen(ABC):
             "content": feature
         }
 
-        system_prompt = {
-            "role": SUMMARY_SYSTEM_PROMPT["role"],   # 保持role不变
-            # 替换内容
-            "content": SUMMARY_SYSTEM_PROMPT["content"].format(Package=package)
-        }
-
-        return self.generate([system_prompt] + [inputs], **kwargs)
+        return self.generate([SUMMARY_SYSTEM_PROMPT] + [inputs], **kwargs)
 
     def generate_diagnostic(self, view_content: str, package: str,  family: str,  **kwargs) -> str:
         """

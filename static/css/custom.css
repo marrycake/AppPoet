@@ -1,0 +1,35 @@
+.markdown-body {
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    line-height: 1.6;
+    color: #333;
+}
+
+.markdown-body pre {
+    background-color: #f6f8fa;
+    padding: 10px;
+    border-radius: 6px;
+    overflow-x: auto;
+}
+
+.markdown-body code {
+    font-family: Consolas, Menlo, Monaco, monospace;
+    background-color: #f0f0f0;
+    padding: 2px 4px;
+    border-radius: 4px;
+}
+
+.markdown-body table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 1em;
+}
+
+.markdown-body table th,
+.markdown-body table td {
+    border: 1px solid #ddd;
+    padding: 8px;
+}
+
+.markdown-body table th {
+    background-color: #f0f0f0;
+}

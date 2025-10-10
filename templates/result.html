@@ -1,0 +1,28 @@
+{% extends "base.html" %} {% block content %}
+<div class="container mt-5 mb-5">
+  <div class="row justify-content-center">
+    <div class="col-lg-10">
+      <div class="card shadow-lg p-4 rounded">
+        <h3 class="card-title mb-4 text-primary">
+          <i class="bi bi-file-earmark-text"></i> 分析结果
+        </h3>
+
+        <div class="markdown-body p-3 bg-light rounded shadow-sm">
+          {{ html_content|safe }}
+        </div>
+
+        <div class="mt-4">
+          <a href="{{ url_for('index') }}" class="btn btn-gradient-primary"
+            >返回首页</a
+          >
+          <a
+            href="{{ url_for('download_md', file_hash=file_hash) }}"
+            class="btn btn-outline-primary ms-2"
+            >下载报告</a
+          >
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

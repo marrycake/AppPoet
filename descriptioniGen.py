@@ -1,3 +1,5 @@
+import os
+import subprocess
 from typing import List, Dict, Optional
 from collections import defaultdict
 from collections import defaultdict, deque
@@ -7,16 +9,25 @@ import json
 
 import re
 
+from exceptiongroup import catch
+
 from LLM import LLMAsyncGen
 from LLM.LLMGen import LLMGen
 from logger import Logger
 from memory import Memory
 from persistence.persistence import Persistence
+from networkx.readwrite import json_graph
+import networkx as nx
+
+from sourceFind.source_finder import find_source_code_by_name
+from utils.textProcessing import parse_full_method_name
 
 
 FEATURE_SEMAPHORE = asyncio.Semaphore(50)  # 可调，特征描述
 METHOD_SEMAPHORE = asyncio.Semaphore(50)   # 可调，方法描述
 CLASS_SEMAPHORE = asyncio.Semaphore(20)     # 可调，类批次
+
+apk_hash = None
 
 black_filter_patterns = [
     # Java 核心库
@@ -114,13 +125,18 @@ def addSingleDescriptionToUnstructuredString(feature, featureType, memory: Memor
     return description
 
 
-def createView(requestedPermissionFeatureDict, usedPermissionFeatureDict, restrictedAPIFeatureDict,
+def createView(appInfo, requestedPermissionFeatureDict, usedPermissionFeatureDict, restrictedAPIFeatureDict,
                suspiciousAPIFeatureDict, hardwareComponentsFeatureDict, urlDomainFeatureDict, classFeatureDict):
     view = {
+        "package_name": appInfo.get("package_name", ""),
+        "app_name": appInfo.get("app_name", ""),
+        "version": appInfo.get("version", ""),
+        "sha256": appInfo.get("sha256", ""),
+        "md5": appInfo.get("md5", ""),
         "Permission View": {"requested permission": requestedPermissionFeatureDict, "used permission": usedPermissionFeatureDict},
         "API View": {"restricted API": restrictedAPIFeatureDict, "suspicious API": suspiciousAPIFeatureDict},
         "URL & uses-feature View": {"uses-feature": hardwareComponentsFeatureDict, "URL": urlDomainFeatureDict},
-        "Class View": classFeatureDict
+        "Method View": classFeatureDict
     }
     return view
 
@@ -210,6 +226,100 @@ async def asyncDescriptGen(file_path, memory: Memory, llmGen: LLMAsyncGen, outpu
         json.dump(jsonView, f, indent=4)
 
 
+def find_callers(call_graph: nx.DiGraph, target_method: str):
+    """
+    找出调用指定方法的所有函数，忽略参数和返回值。
+
+    :param call_graph: networkx DiGraph，调用图
+    :param target_method: str，目标方法的类名+方法名，不带参数，例如 "Landroid/util/SparseArray;->size"
+    :return: List[str] 调用该方法的前驱函数列表
+    """
+    # 构造正则，只匹配类名+方法名，忽略参数和返回值
+    pattern = re.compile(re.escape(target_method))
+
+    # 找到所有匹配节点
+    matching_nodes = [n for n in call_graph.nodes if pattern.search(n)]
+
+    # 收集前驱节点（调用它们的函数）
+    predecessors = []
+    for node in matching_nodes:
+        predecessors.extend(call_graph.predecessors(node))
+
+    # 去重返回
+    return list(set(predecessors))
+
+
+def find_callers_of_multiple_apis(call_graph, api_list):
+    """
+    针对多个异常 API，找出调用它们的函数。
+
+    :param call_graph: networkx DiGraph，调用图
+    :param api_list: List[str]，已标准化的异常 API
+    :return: dict，key=异常 API，value=调用它的函数列表
+    """
+    result_apis = []
+    for api in api_list:
+        callers = find_callers(call_graph, api)
+        result_apis.extend(callers)
+    return list(set(result_apis))
+
+
+def methodFuncStand(method_name: str) -> str:
+    """
+    Standardize method names to the format: L<class_name>;->method_name
+    Examples:
+        android.app.ActivityManager.killBackgroundProcesses
+        -> Landroid/app/ActivityManager;->killBackgroundProcesses
+        Landroid/telephony/TelephonyManager;->getDeviceId
+        -> Landroid/telephony/TelephonyManager;->getDeviceId
+    """
+    method_name = method_name.strip()
+
+    # 如果已经是 L<class>;->method 的形式，直接返回
+    if re.match(r"^L.*;->.*$", method_name):
+        return method_name
+
+    # 如果是普通 Java 包形式：android.app.ActivityManager.killBackgroundProcesses
+    # 转成 Landroid/app/ActivityManager;->killBackgroundProcesses
+    if '.' in method_name:
+        parts = method_name.split('.')
+        class_parts = parts[:-1]
+        method = parts[-1]
+        class_name = 'L' + '/'.join(class_parts) + ';'
+        return f"{class_name}->" + method
+
+    # 如果无法识别，直接返回原字符串
+    return method_name
+
+
+def filter_common_packages(callers: list[str]) -> list[str]:
+    """
+    过滤掉属于常见/内置库的调用者
+    """
+
+    COMMON_PACKAGE_PATTERNS = [
+        r"^Landroid",     # Android SDK
+        r"^Landroidx",    # Jetpack
+        r"^Ljava",        # Java SDK
+        r"^Ljavax",       # JavaX 扩展
+        r"^Lsun",         # Sun 内部类
+        r"^Ljdk",         # JDK 内部类
+        r"^Lcom",         # com 开头第三方库
+        r"^Lorg",         # org 开头第三方库
+        r"^Lcn",         # cn 开头第三方库
+        r"^Lnet",         # net 开头库
+        r"^Lio",          # io 开头库
+        r"^Lkotlin",      # Kotlin 核心
+        r"^Lkotlinx",     # Kotlin 扩展
+    ]
+
+    result = []
+    for caller in callers:
+        if not any(re.match(p, caller) for p in COMMON_PACKAGE_PATTERNS):
+            result.append(caller)
+    return result
+
+
 async def asyncDescriptGen(persistence: Persistence, memory, llmGen: LLMAsyncGen) -> str:
 
     appInfo = persistence.query({"type": "app_info"})[0]
@@ -219,6 +329,9 @@ async def asyncDescriptGen(persistence: Persistence, memory, llmGen: LLMAsyncGen
     SuspiciousAPIs = appInfo.get("suspicious_apis", [])
     HardwareComponentsList = appInfo.get("hardware_components", [])
     URLDomains = appInfo.get("urls", [])
+
+    global apk_hash
+    apk_hash = appInfo["sha256"]
 
     (
         requestedPermissionFeatureDict,
@@ -237,168 +350,49 @@ async def asyncDescriptGen(persistence: Persistence, memory, llmGen: LLMAsyncGen
         asyncAddDescription(URLDomains, "URL", memory, llmGen),
     )
 
-    classInfos = persistence.query({"type": "class_info"})
+    call_graph = json_graph.node_link_graph(persistence.load_large_object(
+        appInfo.get("call_graph_file_id", "")), edges="edges")
 
-    parent_map = build_parent_to_children_map(classInfos)
-    class_dependency_map, method_dependency_map, method_self_dependency_map = build_class_dependency_map(
-        classInfos, black_filter_patterns)
+    # data = persistence.load_large_object(
+    #     appInfo.get("call_graph_file_id", ""))
+    # with open("call_graph.json", "w", encoding="utf-8") as f:
+    #     json.dump(data, f, ensure_ascii=False, indent=2)
 
-    Logger.debug(
-        f"class_dependency_map over"
-    )
+    # 将apk中调用的可疑的api统一格式
+    standardized_apis = []
+    for api in RestrictedAPIs + SuspiciousAPIs:
+        standardized_apis.append(methodFuncStand(api))
+    standardized_apis = list(set(standardized_apis))
 
-    activity_subclasses = filter_by_superclass(
-        parent_map, "Landroid/app/Activity;")
-    service_subclasses = filter_by_superclass(
-        parent_map, "Landroid/app/Service;")
-    broadcast_receiver_subclasses = filter_by_superclass(
-        parent_map, "Landroid/content/BroadcastReceiver;")
-    content_provider_subclasses = filter_by_superclass(
-        parent_map, "Landroid/content/ContentProvider;")
-    application_subclasses = filter_by_superclass(
-        parent_map, "Landroid/app/Application;")
+    # 找到哪些函数调用了这些异常api
+    suspicious_api_callers = find_callers_of_multiple_apis(
+        call_graph, standardized_apis)
 
-    Logger.debug(
-        f"filter over"
-    )
+    # 过滤掉属于常见/内置库的调用者
 
-    ordered_classes_batches = adjust_analysis_order_generic(
-        class_dependency_map, activity_subclasses +
-        service_subclasses + broadcast_receiver_subclasses + content_provider_subclasses + application_subclasses)
+    suspicious_api_callers = filter_common_packages(suspicious_api_callers)
 
-    Logger.debug(
-        f"ordered_classes_batches over"
-    )
+    semaphore = asyncio.Semaphore(5)  # 最多 5 个任务同时运行
 
-    ordered_class_methods_batches = defaultdict(lambda: defaultdict(list))
+    async def limited_add(suspicious_api_caller):
+        async with semaphore:
+            return await asyncAddSingleMethodDescription(
+                suspicious_api_caller, memory, persistence, llmGen
+            )
 
-    for class_item, class_method_item in method_self_dependency_map.items():
-        method_batches = adjust_analysis_order_generic(
-            class_method_item, None, False)
-        ordered_class_methods_batches[class_item] = method_batches
+    # 创建任务列表
+    tasks = [limited_add(caller) for caller in suspicious_api_callers]
 
-    Logger.debug(
-        f"ordered_class_methods_batches over"
-    )
+    # 并发执行
+    descriptions = await asyncio.gather(*tasks)
 
-    classFeatureDict = defaultdict(lambda: defaultdict(str))
-    classMethodFeatureDict = defaultdict(
-        lambda: defaultdict(lambda: defaultdict(str)))
-    for batch in ordered_classes_batches:
-        batch_tasks = []
-        for classInfo in classInfos:
-            if classInfo["class_name"] in batch:
-                batch_tasks.append(asyncAddDescriptionToClassMethods(
-                    classInfo, classMethodFeatureDict, ordered_class_methods_batches, method_dependency_map, memory, llmGen))
-        Logger.debug(
-            f"in asyncio"
-        )
-        await asyncio.gather(*batch_tasks)
+    # 组合成字典
+    method_descriptioin = dict(zip(suspicious_api_callers, descriptions))
 
-    for className in activity_subclasses:
-        classFeatureDict["Activitys"][className] = classMethodFeatureDict[className]
-    for className in service_subclasses:
-        classFeatureDict["Services"][className] = classMethodFeatureDict[className]
-    for className in broadcast_receiver_subclasses:
-        classFeatureDict["BroadcastReceivers"][className] = classMethodFeatureDict[className]
-    for className in content_provider_subclasses:
-        classFeatureDict["ContentProviders"][className] = classMethodFeatureDict[className]
-    for className in application_subclasses:
-        classFeatureDict["Applications"][className] = classMethodFeatureDict[className]
-
-    return createView(requestedPermissionFeatureDict, usedPermissionFeatureDict,
+    return createView(appInfo, requestedPermissionFeatureDict, usedPermissionFeatureDict,
                       restrictedAPIFeatureDict, suspiciousAPIFeatureDict,
-                      hardwareComponentsFeatureDict, urlDomainFeatureDict, classFeatureDict)
+                      hardwareComponentsFeatureDict, urlDomainFeatureDict, method_descriptioin)
 
-
-# async def asyncAddDescriptionToClassMethods(classInfo, classMethodFeatureDict,
-#                                             ordered_class_methods_batches, method_dependency_map,
-#                                             memory: Memory, llmGen: LLMAsyncGen):
-#     for method_batch in ordered_class_methods_batches[classInfo["class_name"]]:
-#         tasks = {}
-#         # 创建任务字典，键为方法名，值为异步任务
-#         for method_item in classInfo["methods"]:
-#             if method_item["name"] in method_batch:
-#                 dep_classes_descriptions = {
-#                     depClassName: classMethodFeatureDict[depClassName]
-#                     for depClassName in method_dependency_map.get(classInfo["class_name"], {}).get(method_item["name"], [])
-#                 }
-#                 dep_classes_descriptions.update({
-#                     classInfo["class_name"]: classMethodFeatureDict[classInfo["class_name"]]
-#                 })
-#                 tasks[method_item["name"]] = tasks[method_item["name"]] = asyncio.create_task(
-#                     asyncAddSingleMethodDescription(
-#                         method_item, dep_classes_descriptions, memory, llmGen)
-#                 )
-
-#         # 并行执行所有任务
-#         # batch_results = await asyncio.gather(*tasks.values())
-
-#         # 使用字典映射保证结果与方法名对应
-#         for method_name, result in zip(tasks.keys(), batch_results):
-#             classMethodFeatureDict[classInfo["class_name"]
-#                                    ]["methods"][method_name] = result
-
-#     classDescription = await asyncAddDescriptionToClass(classInfo, classMethodFeatureDict, memory, llmGen)
-#     classMethodFeatureDict[classInfo["class_name"]
-#                            ]["description"] = classDescription
-
-# async def asyncAddDescriptionToClassMethods(classInfo, classMethodFeatureDict,
-#                                             ordered_class_methods_batches, method_dependency_map,
-#                                             memory: Memory, llmGen: LLMAsyncGen):
-#     for method_batch in ordered_class_methods_batches[classInfo["class_name"]]:
-#         tasks = {}
-#         for method_item in classInfo["methods"]:
-#             if method_item["name"] in method_batch:
-#                 dep_classes_descriptions = {
-#                     depClassName: classMethodFeatureDict.get(depClassName, {})
-#                     for depClassName in method_dependency_map.get(classInfo["class_name"], {}).get(method_item["name"], [])
-#                 }
-#                 dep_classes_descriptions[classInfo["class_name"]] = classMethodFeatureDict.get(
-#                     classInfo["class_name"], {})
-
-#                 tasks[method_item["name"]] = asyncio.create_task(
-#                     asyncAddSingleMethodDescription(
-#                         method_item, dep_classes_descriptions, memory, llmGen)
-#                 )
-
-#         # 并行执行所有任务并更新结果
-#         for method_name, task in tasks.items():
-#             classMethodFeatureDict[classInfo["class_name"]]["methods"][method_name] = await task
-
-#     classDescription = await asyncAddDescriptionToClass(classInfo, classMethodFeatureDict, memory, llmGen)
-#     classMethodFeatureDict[classInfo["class_name"]
-#                            ]["description"] = classDescription
-
-# async def asyncAddDescriptionToClassMethods(classInfo, classMethodFeatureDict,
-#                                             ordered_class_methods_batches, method_dependency_map,
-#                                             memory: Memory, llmGen: LLMAsyncGen):
-#     # 遍历每个方法批次
-#     for method_batch in ordered_class_methods_batches[classInfo["class_name"]]:
-#         # 批内顺序执行每个方法
-#         for method_item in classInfo["methods"]:
-#             if method_item["name"] in method_batch:
-#                 # 收集依赖描述
-#                 dep_classes_descriptions = {
-#                     depClassName: classMethodFeatureDict.get(depClassName, {})
-#                     for depClassName in method_dependency_map.get(classInfo["class_name"], {}).get(method_item["name"], [])
-#                 }
-#                 dep_classes_descriptions[classInfo["class_name"]] = classMethodFeatureDict.get(
-#                     classInfo["class_name"], {}
-#                 )
-
-#                 # 顺序 await，避免批内死锁
-#                 result = await asyncAddSingleMethodDescription(
-#                     method_item, dep_classes_descriptions, memory, llmGen
-#                 )
-#                 # 更新 classMethodFeatureDict
-#                 classMethodFeatureDict[classInfo["class_name"]
-#                                        ]["methods"][method_item["name"]] = result
-
-#     # 最后生成类描述
-#     classDescription = await asyncAddDescriptionToClass(classInfo, classMethodFeatureDict, memory, llmGen)
-#     classMethodFeatureDict[classInfo["class_name"]
-#                            ]["description"] = classDescription
 
 async def asyncAddDescriptionToClassMethods(classInfo, classMethodFeatureDict,
                                             ordered_class_methods_batches, method_dependency_map,
@@ -429,21 +423,29 @@ async def asyncAddDescriptionToClassMethods(classInfo, classMethodFeatureDict,
                                ]["description"] = classDescription
 
 
-async def asyncAddSingleMethodDescription(method_item, dep_classes_descriptions, memory: Memory, llmGen: LLMAsyncGen):
-    method_uuid = str(method_item["method_id"])
-    if not memory.hexists("Methods", method_uuid):
-        feature = {k: v for k, v in method_item.items() if k != "method_id"}
-        feature.update({"ref_classes": dep_classes_descriptions})
-        description = await llmGen.generate_method_description(feature)
-        memory.hset("Methods", method_uuid, description)
-        Logger.debug(
-            f"\033[31mdescription for LLM\033[0m Methods {method_uuid} -> {description}"
-        )
-    else:
-        description = memory.hget("Methods", method_uuid)
-        Logger.debug(
-            f"description for CACHE Methods: {method_uuid} -> {description}")
-    return description
+async def asyncAddSingleMethodDescription(method_full_name: str, memory: Memory, persistence: Persistence, llmGen: LLMAsyncGen):
+    try:
+        code_type, source_code = await find_source_code_by_name(
+            method_full_name, persistence, apk_hash)
+        method_hash_code = hashlib.sha256(
+            (code_type + source_code).encode()).hexdigest()
+        if not memory.hexists("Methods", method_hash_code):
+            description = None
+            if code_type == "davik":
+                description = await llmGen.generate_davik_method_description(source_code)
+            elif code_type == "java":
+                description = await llmGen.generate_java_method_description(source_code)
+            memory.hset("Methods", method_hash_code, description)
+            Logger.debug(
+                f"\033[31mdescription for LLM\033[0m Methods {method_full_name} -> {description}"
+            )
+        else:
+            description = memory.hget("Methods", method_hash_code)
+            Logger.debug(
+                f"description for CACHE Methods: {method_full_name} -> {description}")
+        return description
+    except Exception as e:
+        return f"Error generating description for {method_full_name}"
 
 
 async def asyncAddDescriptionToClass(classInfo, classMethodFeatureDict, memory: Memory, llmGen: LLMAsyncGen):

@@ -65,3 +65,34 @@ def parse_descriptor(descriptor: str):
             raise ValueError(f"未知类型前缀: {c}")
 
     return params, return_type_str
+
+
+def parse_full_method_name(full_method_name: str):
+    """
+    解析完整方法字符串，例如：
+    Lcom/bytedance/pangle/transform/ZeusTransformUtils;->inflate(Landroid/content/Context;ILandroid/view/ViewGroup;Ljava/lang/String;)Landroid/view/View;
+
+    返回：
+        class_name: str, 包含L...;
+        method_name: str
+        params: list[str], 参数列表
+        return_type: str, 返回类型
+    """
+    # 分割类名和方法部分
+    if '->' not in full_method_name:
+        raise ValueError(f"Invalid method string: {full_method_name}")
+
+    class_part, method_part = full_method_name.split('->', 1)
+
+    # 方法名是 '(' 前面的部分
+    param_start = method_part.find('(')
+    if param_start == -1:
+        raise ValueError(f"No parameter start '(' found: {method_part}")
+
+    method_name = method_part[:param_start]
+    descriptor = method_part[param_start:]
+
+    # 解析参数和返回值
+    params, return_type = parse_descriptor(descriptor)
+
+    return class_part, method_name, params, return_type

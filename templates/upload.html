@@ -1,0 +1,77 @@
+{% extends "base.html" %} {% block content %}
+<div class="container py-5">
+  <div class="row justify-content-center">
+    <div class="col-md-6">
+      <div class="card shadow-lg p-4 border-0">
+        <h3 class="card-title mb-4 text-center text-primary">APK 安全分析</h3>
+        <p class="text-center text-muted mb-4">
+          上传 APK
+          文件后，我们将为你生成详细的分析报告，包括敏感权限、网络风险等。
+        </p>
+        <form id="uploadForm" enctype="multipart/form-data">
+          <div class="mb-3">
+            <input
+              class="form-control form-control-lg"
+              type="file"
+              name="apkfile"
+              accept=".apk"
+              required
+            />
+          </div>
+          <button
+            type="submit"
+            class="btn btn-primary btn-lg w-100"
+            id="uploadBtn"
+          >
+            上传并分析
+          </button>
+        </form>
+
+        <div
+          id="uploadStatus"
+          class="mt-3 text-center text-info"
+          style="display: none"
+        >
+          <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">加载中...</span>
+          </div>
+          <div class="mt-2">文件正在分析中，请耐心等待...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  document
+    .getElementById("uploadForm")
+    .addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const status = document.getElementById("uploadStatus");
+      const uploadBtn = document.getElementById("uploadBtn");
+      status.style.display = "block";
+      uploadBtn.disabled = true; // 禁用按钮避免重复提交
+
+      const formData = new FormData(e.target);
+      try {
+        const res = await fetch("/upload", { method: "POST", body: formData });
+        const data = await res.json();
+        if (res.ok) {
+          // 上传完成并生成 Markdown
+          status.innerHTML = `<div class="text-success">上传成功，分析完成，正在跳转...</div>`;
+          setTimeout(() => {
+            window.location.href = `/report/${data.file_hash}`;
+          }, 800);
+        } else {
+          status.innerHTML = `<div class="text-danger">上传失败: ${
+            data.error || "未知错误"
+          }</div>`;
+          uploadBtn.disabled = false;
+        }
+      } catch (err) {
+        status.innerHTML = `<div class="text-danger">上传出错，请检查网络</div>`;
+        uploadBtn.disabled = false;
+      }
+    });
+</script>
+{% endblock %}

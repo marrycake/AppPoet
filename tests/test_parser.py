@@ -1,7 +1,7 @@
 
 import sys
 import os
-from utils.textProcessing import parse_descriptor
+from utils.textProcessing import parse_descriptor, parse_full_method_name
 
 
 def test_none_method():
@@ -45,3 +45,23 @@ def test_with_spaces():
     params, ret = parse_descriptor(descriptor)
     assert params == ["Ljava/lang/String", "[Ljava/util/List"]
     assert ret == "V"
+
+
+def test_parse_full_method_name():
+    full_method_name = "Lcom/bytedance/pangle/transform/ZeusTransformUtils;->inflate(Landroid/content/Context;ILandroid/view/ViewGroup;Ljava/lang/String;)Landroid/view/View;"
+
+    class_part, method_name, params, return_type = parse_full_method_name(
+        full_method_name)
+
+    # 验证解析结果
+    assert class_part == "Lcom/bytedance/pangle/transform/ZeusTransformUtils;"
+    assert method_name == "inflate"
+    assert params == [
+        "Landroid/content/Context",
+        "I",
+        "Landroid/view/ViewGroup",
+        "Ljava/lang/String"
+    ]
+    assert return_type == "Landroid/view/View;"
+
+    print("All tests passed.")

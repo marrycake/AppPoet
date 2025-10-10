@@ -1,11 +1,17 @@
 import logging
+import os
+import subprocess
 import uuid
 from Modules import PScoutMapping as PScoutMapping
 from Modules import BasicBlockAttrBuilder as BasicBlockAttrBuilder
 import re
 from androguard.misc import AnalyzeAPK
 from logger import Logger
+from utils.tagGenerate import hash_from_file
 from utils.textProcessing import getFileBaseName, parse_descriptor
+from networkx.readwrite import json_graph
+import networkx as nx
+
 
 from persistence.persistence import Persistence
 
@@ -133,6 +139,13 @@ def extract_class_info(a, d, dx):
     return class_infos
 
 
+def method_to_str(m):
+    try:
+        return f"{m.get_class_name()}->{m.get_name()}{m.get_descriptor()}"
+    except Exception:
+        return str(m)
+
+
 def ProcessingDataForGetApkData(ApkFile, PMap, persistence: Persistence):
     '''
     Produce .data file for a given ApkFile.
@@ -155,15 +168,30 @@ def ProcessingDataForGetApkData(ApkFile, PMap, persistence: Persistence):
         class_infos = extract_class_info(a, d, dx)
 
         app_id = str(uuid.uuid4())
+        cg = dx.get_call_graph()
 
+        # 把节点名字转成字符串
+        mapping = {node: method_to_str(node) for node in cg.nodes()}
+        cg = nx.relabel_nodes(cg, mapping)
+
+        # 转成 json 可序列化格式
+        cg_json = json_graph.node_link_data(cg, edges="edges")
+
+        file_id = persistence.store_large_object(
+            cg_json, str(uuid.uuid4) + ".json")
+
+        apk_sha256 = hash_from_file(ApkFile, algorithm="sha256")
+        apk_md5 = hash_from_file(ApkFile, algorithm="md5")
+
+        # 存入apk信息
         appInfo = {
             "app_id": app_id,
             "type": "app_info",
             "package_name": packageName,
             "app_name": a.get_app_name(),
-            "version": 1.0,
-            "sha256": 123,
-            "md5": 123,
+            "version": a.get_androidversion_name(),
+            "sha256": apk_sha256,
+            "md5": apk_md5,
             "requested_permissions": requestedPermissions,
             "used_permissions": list(usedPermissions),
             "activitys": activitys,
@@ -174,9 +202,11 @@ def ProcessingDataForGetApkData(ApkFile, PMap, persistence: Persistence):
             "restricted_apis": list(restrictedApiSet),
             "suspicious_apis": list(suspiciousApiSet),
             "urls": list(URLDomainSet),
+            "call_graph_file_id": file_id
         }
         persistence.insert(appInfo)
 
+        # 存入类信息
         for class_info in class_infos:
             class_info = {
                 "app_id": app_id,
@@ -189,6 +219,37 @@ def ProcessingDataForGetApkData(ApkFile, PMap, persistence: Persistence):
 
     except Exception as e:
         Logger.error(f"Error processing {ApkFile}: {e}")
+        return False
+
+
+def extract_java_codes(ApkPath: str) -> str:
+    try:
+
+        apk_hash = hash_from_file(ApkPath, algorithm="sha256")
+        # proc = subprocess.run(
+        #     [
+        #         "jadx-1.5.3/bin/jadx", "-d", "apk_java_source" + os.sep + apk_hash,
+        #         "--no-res", "--deobf", ApkPath
+        #     ],
+        #     stdout=subprocess.PIPE,
+        #     stderr=subprocess.PIPE,
+        #     text=True
+        # )
+
+        proc = subprocess.run(
+            [
+                "jadx-1.5.3/bin/jadx", "-d", "apk_java_source" + os.sep + apk_hash,
+                "--no-res", ApkPath
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True
+        )
+
+        return True
+
+    except Exception:
+        Logger.error("Error extracting java code")
         return False
 
 
@@ -206,4 +267,7 @@ def GetApkData(ApkPath, persistence: Persistence):
     PMap = PScoutMapping.PScoutMapping()
     # os.chdir(CWD)
 
-    return ProcessingDataForGetApkData(ApkPath, PMap, persistence)
+    davik_analyze = ProcessingDataForGetApkData(ApkPath, PMap, persistence)
+    java_analyze = extract_java_codes(ApkPath)
+
+    return davik_analyze and java_analyze
