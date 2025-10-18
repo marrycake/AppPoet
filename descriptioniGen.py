@@ -20,7 +20,6 @@ from networkx.readwrite import json_graph
 import networkx as nx
 
 from sourceFind.source_finder import find_source_code_by_name
-from utils.textProcessing import parse_full_method_name
 
 
 FEATURE_SEMAPHORE = asyncio.Semaphore(50)  # 可调，特征描述
@@ -125,8 +124,7 @@ def addSingleDescriptionToUnstructuredString(feature, featureType, memory: Memor
     return description
 
 
-def createView(appInfo, requestedPermissionFeatureDict, usedPermissionFeatureDict, restrictedAPIFeatureDict,
-               suspiciousAPIFeatureDict, hardwareComponentsFeatureDict, urlDomainFeatureDict, classFeatureDict):
+def createView(appInfo, requestedPermissionFeatureDict, usedPermissionFeatureDict, hardwareComponentsFeatureDict, urlDomainFeatureDict, classFeatureDict):
     view = {
         "package_name": appInfo.get("package_name", ""),
         "app_name": appInfo.get("app_name", ""),
@@ -134,7 +132,6 @@ def createView(appInfo, requestedPermissionFeatureDict, usedPermissionFeatureDic
         "sha256": appInfo.get("sha256", ""),
         "md5": appInfo.get("md5", ""),
         "Permission View": {"requested permission": requestedPermissionFeatureDict, "used permission": usedPermissionFeatureDict},
-        "API View": {"restricted API": restrictedAPIFeatureDict, "suspicious API": suspiciousAPIFeatureDict},
         "URL & uses-feature View": {"uses-feature": hardwareComponentsFeatureDict, "URL": urlDomainFeatureDict},
         "Method View": classFeatureDict
     }
@@ -315,6 +312,7 @@ def filter_common_packages(callers: list[str]) -> list[str]:
 
     result = []
     for caller in callers:
+        caller = caller.strip()  # 去掉开头和结尾空白字符
         if not any(re.match(p, caller) for p in COMMON_PACKAGE_PATTERNS):
             result.append(caller)
     return result
@@ -336,15 +334,15 @@ async def asyncDescriptGen(persistence: Persistence, memory, llmGen: LLMAsyncGen
     (
         requestedPermissionFeatureDict,
         usedPermissionFeatureDict,
-        restrictedAPIFeatureDict,
-        suspiciousAPIFeatureDict,
+        # restrictedAPIFeatureDict,
+        # suspiciousAPIFeatureDict,
         hardwareComponentsFeatureDict,
         urlDomainFeatureDict,
     ) = await asyncio.gather(
         asyncAddDescription(RequestedPermission, "permission", memory, llmGen),
         asyncAddDescription(UsedPermission, "permission", memory, llmGen),
-        asyncAddDescription(RestrictedAPIs, "API", memory, llmGen),
-        asyncAddDescription(SuspiciousAPIs, "API", memory, llmGen),
+        # asyncAddDescription(RestrictedAPIs, "API", memory, llmGen),
+        # asyncAddDescription(SuspiciousAPIs, "API", memory, llmGen),
         asyncAddDescription(HardwareComponentsList,
                             "uses-feature", memory, llmGen),
         asyncAddDescription(URLDomains, "URL", memory, llmGen),
@@ -390,7 +388,6 @@ async def asyncDescriptGen(persistence: Persistence, memory, llmGen: LLMAsyncGen
     method_descriptioin = dict(zip(suspicious_api_callers, descriptions))
 
     return createView(appInfo, requestedPermissionFeatureDict, usedPermissionFeatureDict,
-                      restrictedAPIFeatureDict, suspiciousAPIFeatureDict,
                       hardwareComponentsFeatureDict, urlDomainFeatureDict, method_descriptioin)
 
 

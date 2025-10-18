@@ -28,3 +28,8 @@ features/
 
 jadx-1.5.3/
 apk_java_source/
+
+reports/
+analyze_apks/
+.vscode/
+.pytest_cache/

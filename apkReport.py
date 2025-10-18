@@ -21,12 +21,6 @@ from utils.tagGenerate import hash_from_file
 from utils.textProcessing import extract_code_block
 
 NUM_WORKERS = 32  # 根据你的 CPU 核心数调整
-# llmGen = OllamaGen("gpt-oss:latest", "http://localhost:11434")
-llmGen = DeepseekAsyncGen(api_key="sk-9ede8c842c0a4588879be08bda35abde",
-                          base_url="https://api.deepseek.com/v1")
-memory = Memory("localhost", 6379, "123456")
-persistence = MongoPersistence(
-    "mongodb://admin:secret@localhost:27017/?authSource=admin", "AppPoet")
 
 
 def release_gpu():
@@ -72,7 +66,7 @@ def process_single_file(i, file_name, family, folder, feature_folder, memory: Me
         return None
 
 
-async def process_single_file_more_info(file_name, folder, memory: Memory, llmGen: LLMAsyncGen):
+async def process_single_file_more_info(file_name, folder, persistence: Persistence, memory: Memory, llmGen: LLMAsyncGen):
     file_path = os.path.join(folder, file_name)
 
     apk_hash = hash_from_file(file_path, algorithm="sha256")
@@ -110,41 +104,3 @@ async def enrich_function_source(summary_json: dict, persistence: Persistence):
             "source_code": source_code or ""
         }
     return summary_json
-
-
-def main():
-    memory = Memory("localhost", 6379, "123456")
-    folder = "./datasets"
-    feature_folder = "./features"
-    sha256_list, familys = data_process()
-
-    all_embeddings = []
-    all_families = []
-
-    with ThreadPoolExecutor(max_workers=NUM_WORKERS) as executor:
-        futures = []
-        for i in range(len(sha256_list)):
-            file_name = sha256_list[i]
-            family = familys[i]
-            futures.append(executor.submit(
-                process_single_file, i, file_name, family, folder, feature_folder, memory))
-
-        for future in as_completed(futures):
-            result = future.result()
-            if result:
-                emb, fam = result
-                all_embeddings.append(emb)
-                all_families.append(fam)
-
-    torch.save(all_embeddings, "all_embeddings.pt")
-    torch.save(all_families, "all_families.pt")
-
-
-def diagnostic_test():
-    folder = "./datasets"
-    feature_folder = "./features"
-
-    # 赌博篡改
-    file_name = "c7751512ae179d57f8f151cf599eb36448e5c2e93c1b52a3faa0f16a210ec3cf.apk"
-    process_single_file_more_info(
-        file_name, folder, feature_folder, memory, llmGen)

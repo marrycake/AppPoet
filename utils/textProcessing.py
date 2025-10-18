@@ -87,7 +87,7 @@ def parse_full_method_name(full_method_name: str):
     # 方法名是 '(' 前面的部分
     param_start = method_part.find('(')
     if param_start == -1:
-        raise ValueError(f"No parameter start '(' found: {method_part}")
+        raise ValueError(f"No parameter start '(' found: {full_method_name}")
 
     method_name = method_part[:param_start]
     descriptor = method_part[param_start:]
